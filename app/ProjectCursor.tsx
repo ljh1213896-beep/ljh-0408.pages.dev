@@ -64,6 +64,7 @@ export default function ProjectCursor({ variant }:{ variant:CursorVariant }) {
         rotation:variant === 'film' ? angle : Math.random() * Math.PI,
         char:variant === 'book' ? bookCharacters[Math.floor(Math.random() * bookCharacters.length)] : undefined,
       });
+      if (!frame) frame = requestAnimationFrame(draw);
       if (particles.length > 100) particles = particles.slice(-100);
     };
 
@@ -157,13 +158,12 @@ export default function ProjectCursor({ variant }:{ variant:CursorVariant }) {
         }
         context.restore();
       }
-      frame = requestAnimationFrame(draw);
+      frame = particles.length ? requestAnimationFrame(draw) : 0;
     };
 
     resize();
     window.addEventListener('resize', resize);
     window.addEventListener('pointermove', move, { passive:true });
-    frame = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', resize);

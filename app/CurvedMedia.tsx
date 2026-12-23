@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { createRenderer, observeScene, useSceneReady } from './sceneLifecycle';
 
 type CurvedMediaProps = {
   image: string;
@@ -13,14 +14,21 @@ const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, v
 export default function CurvedMedia({ image, mode = 'hero' }: CurvedMediaProps) {
   const hostRef = useRef<HTMLDivElement>(null);
 
+  const ready = useSceneReady(hostRef);
+
   useEffect(() => {
+    if (!ready) return;
     const host = hostRef.current;
     if (!host) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(42, 1, .1, 20);
     camera.position.z = 3.35;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const renderer = createRenderer(host);
+    if (!renderer) {
+      host.style.backgroundImage = 'url("' + image + '")';
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.innerWidth < 760 ? 1.2 : 1.7));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(renderer.domElement);
@@ -95,7 +103,6 @@ export default function CurvedMedia({ image, mode = 'hero' }: CurvedMediaProps) 
     let mouseY = 0;
     let smoothX = 0;
     let smoothY = 0;
-    let frame = 0;
     const pointer = (event: PointerEvent) => {
       const rect = host.getBoundingClientRect();
       mouseX = (event.clientX - rect.left) / Math.max(1, rect.width) - .5;
@@ -107,7 +114,9 @@ export default function CurvedMedia({ image, mode = 'hero' }: CurvedMediaProps) 
       renderer.setSize(width, height, false);
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
-      uniforms.uPlaneAspect.value = width / Math.max(1, height);
+      // UV cropping follows the plane, independent of the viewport.
+      uniforms.uPlaneAspect.value = 3.2 / 1.92;
+      camera.position.z = Math.max(3.35, 2.6 / Math.max(camera.aspect, .2));
     };
     const animate = (time: number) => {
       smoothX += (mouseX - smoothX) * .045;
@@ -123,7 +132,7 @@ export default function CurvedMedia({ image, mode = 'hero' }: CurvedMediaProps) 
         }
       }
       const eased = progress * progress * (3 - 2 * progress);
-      uniforms.uTime.value = time * .001;
+      uniforms.uTime.value = reduce ? 0 : time * .001;
       uniforms.uHover.value = Math.min(1, Math.abs(smoothX) + Math.abs(smoothY));
       uniforms.uCurve.value = reduce ? .22 : mode === 'next' ? .5 - eased * .18 : .34 + Math.sin(time * .00055) * .035 + progress * .16;
       if (mode === 'next') {
@@ -140,15 +149,14 @@ export default function CurvedMedia({ image, mode = 'hero' }: CurvedMediaProps) 
         mesh.rotation.x = -smoothY * .045 - progress * .025;
       }
       renderer.render(scene, camera);
-      frame = requestAnimationFrame(animate);
     };
     resize();
     window.addEventListener('resize', resize);
     host.addEventListener('pointermove', pointer, { passive: true });
-    frame = requestAnimationFrame(animate);
+    const stop = observeScene(host, animate);
     return () => {
       disposed = true;
-      cancelAnimationFrame(frame);
+      stop();
       window.removeEventListener('resize', resize);
       host.removeEventListener('pointermove', pointer);
       texture.dispose();
@@ -157,7 +165,7 @@ export default function CurvedMedia({ image, mode = 'hero' }: CurvedMediaProps) 
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [image, mode]);
+  }, [ready, image, mode]);
 
   return <div ref={hostRef} className={`curved-media curved-media-${mode}`} aria-hidden="true" />;
 }

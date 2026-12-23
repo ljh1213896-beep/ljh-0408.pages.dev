@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { createRenderer, observeScene, useSceneReady } from './sceneLifecycle';
 import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
 import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -17,15 +18,19 @@ const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, v
 export default function LjhScene({ words }:{ words:string[] }) {
   const hostRef = useRef<HTMLDivElement>(null);
 
+  const ready = useSceneReady(hostRef);
+
   useEffect(() => {
+    if (!ready) return;
     const host = hostRef.current;
     if (!host) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, 1, .1, 120);
     camera.position.set(0, .4, 18);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    const isMobile = window.innerWidth < 760;
+    const renderer = createRenderer(host);
+    if (!renderer) return;
+    const isMobile = window.innerWidth <= 760;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.25 : 1.75));
     renderer.setClearColor(0x020202, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -201,7 +206,6 @@ export default function LjhScene({ words }:{ words:string[] }) {
     let mouseY = 0;
     let smoothX = 0;
     let smoothY = 0;
-    let frame = 0;
     const onPointer = (event: PointerEvent) => {
       mouseX = event.clientX / Math.max(1, window.innerWidth) - .5;
       mouseY = event.clientY / Math.max(1, window.innerHeight) - .5;
@@ -214,8 +218,9 @@ export default function LjhScene({ words }:{ words:string[] }) {
       camera.aspect = width / Math.max(1, height);
       camera.updateProjectionMatrix();
     };
+    const hero = document.getElementById('top');
     const animate = (time: number) => {
-      const hero = document.getElementById('top');
+      if (reduce) time = 0;
       const heroTravel = hero ? Math.max(1, hero.offsetHeight - window.innerHeight) : 1;
       const progress = hero ? clamp((window.scrollY - hero.offsetTop) / heroTravel) : 0;
       const profileProgress = hero ? clamp((window.scrollY - (hero.offsetTop + heroTravel)) / Math.max(1, window.innerHeight)) : 0;
@@ -278,6 +283,9 @@ export default function LjhScene({ words }:{ words:string[] }) {
       groups.forEach(({ root, wordMesh, focusMesh }, i) => {
         const autoT = (seconds * (reduce ? 0 : .027) + i / groups.length + .04) % 1;
         const point = flightPath.getPoint(autoT);
+        // Fit the diagonal flight path to a portrait camera.
+        const portrait = Math.min(1, camera.aspect / 1.25);
+        point.x *= portrait;
         const focus = clamp(1 - Math.abs(progress - focusCenters[i]) / .205);
         const easedFocus = focus * focus * (3 - 2 * focus);
         const depthScale = .48 + Math.sin(autoT * Math.PI) * .82;
@@ -285,12 +293,13 @@ export default function LjhScene({ words }:{ words:string[] }) {
         const driftY = Math.cos(seconds * .36 + i * 2.1) * .14;
 
         root.position.copy(point).lerp(targetPositions[i], easedFocus);
+        root.position.x += targetPositions[i].x * (portrait - 1) * easedFocus;
         root.position.x += driftX + smoothX * (1.1 - easedFocus * .45);
         root.position.y += driftY - smoothY * (1.05 - easedFocus * .4);
         root.rotation.x = THREE.MathUtils.lerp(-.52 + autoT * 2.5 + seconds * .1, targetRotations[i].x + Math.sin(seconds * .34 + i) * .08, easedFocus);
         root.rotation.y = THREE.MathUtils.lerp((autoT - .5) * 3.4 + seconds * .16, targetRotations[i].y + Math.cos(seconds * .28 + i) * .12, easedFocus);
         root.rotation.z = THREE.MathUtils.lerp((autoT - .5) * .9 + seconds * .055, targetRotations[i].z + Math.sin(seconds * .25 + i) * .045, easedFocus);
-        root.scale.setScalar(THREE.MathUtils.lerp(depthScale, 1.52, easedFocus));
+        root.scale.setScalar(THREE.MathUtils.lerp(depthScale * Math.sqrt(portrait), 1.52, easedFocus));
 
         const wordOpacity = scatter * .97;
         wordMesh.material.opacity = wordOpacity;
@@ -318,16 +327,15 @@ export default function LjhScene({ words }:{ words:string[] }) {
       bloom.strength = .48 + Math.sin(time * .0007) * .055 + (1 - scatter) * .06;
       rgb.uniforms.amount.value = .0009 + Math.abs(smoothX) * .004 + (1 - scatter) * .0007;
       composer.render();
-      frame = requestAnimationFrame(animate);
     };
     resize();
     window.addEventListener('resize', resize);
     window.addEventListener('pointermove', onPointer, { passive: true });
-    frame = requestAnimationFrame(animate);
+    const stop = observeScene(host, animate);
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(frame);
+      stop();
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointer);
       groups.forEach(({ root }) => scene.remove(root));
@@ -341,11 +349,12 @@ export default function LjhScene({ words }:{ words:string[] }) {
       environment.dispose();
       room.dispose();
       pmrem.dispose();
+      composer.passes.forEach(pass => pass.dispose());
       composer.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [words]);
+  }, [ready, words]);
 
   return <div className="ljh-webgl" ref={hostRef} aria-hidden="true" />;
 }

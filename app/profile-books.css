@@ -1,0 +1,77 @@
+.book-trigger, .book-tools { display:none }
+.home-page .resume-link { display:inline-flex; align-items:center; gap:14px; min-height:36px; border-bottom:1px solid #bd5388; color:#fff; font-size:13px; margin-top:13px; pointer-events:auto }
+.resume-link span { font:11px monospace; color:#fc99c6 }
+.resume-link:hover { color:#fc99c6 }
+.room-info-section .highlight, .room-info-section .highlight b { color:#ff9ecc }
+
+@media(min-width:1001px) {
+  .home-page .profile-section { min-height:0 }
+  .home-page .profile-room-content { pointer-events:auto }
+  .profile-room-content .profile-wall-back { top:14%; height:70%; left:33%; width:34% }
+  .profile-wall-back .profile-back-card { inset:0; align-items:center; grid-template-columns: .68fr 1fr; gap:1.5vw }
+  .profile-wall-back .profile-back-card .profile-portrait { max-width:160px; justify-self:end }
+  .profile-wall-back .profile-back-card .profile-intro { align-self:center }
+  .profile-wall-back .profile-intro p { font-size:clamp(11px,.82vw,14px) }
+  .profile-wall-back .profile-intro .profile-role, .profile-wall-back .profile-intro .profile-intro-en { font-size:clamp(9px,.69vw,12px) }
+  @media (hover:hover) and (prefers-reduced-motion:no-preference) {
+    .profile-back-card .profile-intro:hover { transform:scale(1.025) }
+  }
+  .profile-wall-back .profile-name h2 { font-size:clamp(20px,1.65vw,30px) }
+
+  .profile-room-content :is(.profile-wall-left,.profile-wall-right) {
+    display:flex; align-items:center; padding-top:32px; pointer-events:none;
+  }
+  .profile-room-content .profile-wall-right { justify-content:flex-end }
+  .profile-room-content .book-trigger {
+    position:absolute; display:block; inset:46px auto 12px 0; width:84%; background:none;
+    pointer-events:auto; border:0; cursor:pointer; z-index:1;
+  }
+  .profile-room-content .profile-wall-right .book-trigger { left:auto; right:0 }
+  .profile-room-content.has-book .book-trigger { width:58% }
+  .profile-room-content .profile-wall-inner {
+    width:150%; height:calc(150% - 54px); flex-shrink:0; overflow:hidden; padding:2vh 4.5vw;
+    transition:transform .62s cubic-bezier(.2,.77,.21,1), height .52s cubic-bezier(.2,.77,.21,1), background-color .4s;
+    gap:16px; font-size:clamp(11px,.85vw,15px);
+  }
+  .profile-room-content .profile-wall-left .profile-wall-inner {
+    --center-shift:42.592593%;
+    transform:translate3d(var(--profile-left-x),var(--profile-left-y),var(--profile-left-z)) perspective(1150px) rotateY(var(--profile-left-turn)) rotateZ(var(--profile-left-roll)) scale(calc(var(--profile-left-scale) * .666667));
+  }
+  .profile-room-content .profile-wall-right .profile-wall-inner {
+    --center-shift:-42.592593%;
+    transform:translate3d(var(--profile-right-x),var(--profile-right-y),var(--profile-right-z)) perspective(1150px) rotateY(var(--profile-right-turn)) rotateZ(var(--profile-right-roll)) scale(calc(var(--profile-right-scale) * .666667));
+  }
+  .profile-room-content.has-book .profile-wall-back { opacity:.08 }
+  .profile-room-content.has-book .profile-wall:not(.profile-wall-back,.is-reading) { opacity:.48 }
+  .profile-room-content .profile-wall.is-reading { z-index:4 }
+  .profile-room-content .is-reading .profile-wall-inner {
+    transform:translate3d(var(--center-shift),0,0) perspective(1150px) rotateY(0deg) rotateZ(0deg) scale(1);
+    height:calc(100% - 36px); padding:20px 2.3vw 32px; pointer-events:auto;
+    overflow-y:auto; overscroll-behavior:contain; scrollbar-color:#cf508f #ffffff12; scrollbar-width:thin;
+    background:rgba(3,3,4,.86); gap:26px; font-size:clamp(13px,.98vw,17px); line-height:1.55;
+  }
+  .profile-room-content .book-tools {
+    display:flex; align-items:center; gap:18px; position:absolute; z-index:6; right:23%; top:7px;
+    height:38px; color:#bab5b9; font-size:11px;
+  }
+  .profile-room-content .book-tools button {
+    color:#ff9ecc; font-size:12px; background:none; padding:10px; border:0; cursor:pointer;
+  }
+  .profile-room-content .book-tools button:hover { color:#fff }
+  .profile-room-content .room-info-section { flex:none }
+  .profile-room-content .room-info-section > span { font-size:1.22em }
+  .profile-room-content .room-info-section :is(b,small,p,time,em) { font-size:1em }
+  .profile-room-content .room-simple-list li { grid-template-columns:4.5em 1fr }
+  .profile-room-content .room-award-list li, .profile-room-content .room-practice li {
+    display:grid; grid-template-columns:1fr auto; column-gap:16px;
+  }
+  .profile-room-content .room-practice em { position:static }
+  .profile-room-content .room-practice b { padding:0 }
+  .profile-room-content .room-practice p { grid-column:1/-1 }
+  .profile-room-content .is-reading li { padding-block:7px }
+  .profile-room-content .is-reading :is(b,em,p) { line-height:1.55 }
+  .profile-room-content .is-reading .room-skills b { padding:8px }
+}
+@media(min-width:1001px) and (prefers-reduced-motion:reduce) {
+  .profile-room-content .profile-wall, .profile-room-content .profile-wall-inner { transition:none }
+}

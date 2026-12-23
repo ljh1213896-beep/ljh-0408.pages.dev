@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import LjhScene from './LjhScene';
 import { projects as works } from './projectData';
+import ProjectIndex, { lightFor } from './ProjectIndex';
 import ProjectCarouselScene from './ProjectCarouselScene';
 import MobileProjectSwiper from './MobileProjectSwiper';
 import ContactClient from './ContactClient';
+import ProfileBooks from './ProfileBooks';
 import SiteMark from './SiteMark';
 import EntryPrelude from './EntryPrelude';
 import { homeContent, menuContent, profileContent } from './siteContent';
@@ -25,19 +27,70 @@ export default function Home() {
   const contactRef = useRef<HTMLDivElement>(null);
   const chapterRefs = useRef<(HTMLDivElement | null)[]>([]);
   const cardRefs = useRef<(HTMLElement | null)[]>([]);
+  const menuRef = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const cursorRef = useRef<HTMLDivElement>(null);
+  const jumpTo = useRef<(index: number) => void>(() => {});
+  const [currentWork, setCurrentWork] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const lenis = new Lenis({ lerp: .075, smoothWheel: true, wheelMultiplier: .9, touchMultiplier: 1.1 });
+    if (!menuOpen) return;
+    const opener = menuButton.current;
+    const menu = menuRef.current;
+    menu?.querySelector('button')?.focus({ preventScroll: true });
+    document.documentElement.classList.add('menu-open');
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+      if (event.key !== 'Tab' || !menu) return;
+      const items = menu.querySelectorAll<HTMLElement>('button, a');
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.documentElement.classList.remove('menu-open');
+      opener?.focus({ preventScroll: true });
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const lenis = new Lenis({
+      lerp: .1, smoothWheel: !reduced && !matchMedia('(pointer: coarse)').matches, wheelMultiplier: .9,
+      virtualScroll: ({event}) => !event.defaultPrevented && !profileRef.current?.querySelector('.is-reading') && !document.documentElement.matches('.is-entering,.menu-open'),
+    });
+    // A detail link can address an individual slide in either layout.
+    const restoreWork = () => {
+      const gallery = galleryRef.current;
+      if (!gallery || !location.hash.startsWith('#work/')) return;
+      const index = Math.max(0, works.findIndex(work => work.slug === location.hash.slice(6)));
+      const rail = gallery.querySelector<HTMLElement>('.mobile-project-rail');
+      const slide = rail?.children[index] as HTMLElement | undefined;
+      const horizontal = !!rail?.clientWidth;
+      if (horizontal && slide) {
+        rail.scrollLeft = slide.offsetLeft - (rail.clientWidth - slide.offsetWidth) / 2;
+      }
+      const travel = horizontal ? 0 : gallery.offsetHeight - window.innerHeight;
+      lenis.scrollTo(gallery.offsetTop + travel * index / Math.max(1, works.length - 1), { immediate: true, force: true });
+    };
+    restoreWork();
+    window.addEventListener('hashchange', restoreWork);
     let frame = 0;
     let scrollSnapping = false;
     let snapTimer = 0;
     let settleTimer = 0;
     const snapTo = (target: number, duration = 1.05) => {
       if (scrollSnapping) return;
+      duration *= .72;
       scrollSnapping = true;
       lenis.scrollTo(target, {
         duration,
+        immediate: reduced,
         lock: true,
         easing: value => 1 - Math.pow(1 - value, 4),
         force: true,
@@ -49,8 +102,28 @@ export default function Home() {
       window.clearTimeout(snapTimer);
       snapTimer = window.setTimeout(() => { scrollSnapping = false; }, duration * 1000 + 480);
     };
+    jumpTo.current = index => {
+      const gallery = galleryRef.current;
+      if (!gallery || index < 0 || index >= works.length) return;
+      const target = gallery.offsetTop + (gallery.offsetHeight - innerHeight) * index / Math.max(1, works.length - 1);
+      window.clearTimeout(settleTimer);
+      scrollSnapping = false;
+      snapTo(target, .92);
+    };
+    let previousProject = -1;
+    let lastY = -1, lastWidth = 0, lastHeight = 0;
+    let dirty = true;
+    const layoutObserver = new ResizeObserver(() => { dirty = true; });
+    if (galleryRef.current) layoutObserver.observe(galleryRef.current);
+    if (profileRef.current) layoutObserver.observe(profileRef.current);
     const render = (time: number) => {
       lenis.raf(time);
+      frame = requestAnimationFrame(render);
+      if (!dirty && lastY === scrollY && lastWidth === innerWidth && lastHeight === innerHeight) return;
+      dirty = false;
+      lastY = scrollY;
+      lastWidth = innerWidth;
+      lastHeight = innerHeight;
       const hero = heroRef.current;
       const gallery = galleryRef.current;
       const profile = profileRef.current;
@@ -58,6 +131,8 @@ export default function Home() {
       const heroTravel = Math.max(1, hero.offsetHeight - window.innerHeight);
       const hp = clamp(window.scrollY / heroTravel);
       const profileProgress = clamp((window.scrollY - (hero.offsetTop + heroTravel)) / Math.max(1, window.innerHeight));
+      const galleryTop = gallery.offsetTop;
+      const gp = clamp((window.scrollY - galleryTop) / Math.max(1, gallery.offsetHeight - window.innerHeight));
       const profileEase = profileProgress * profileProgress * (3 - 2 * profileProgress);
       const backEase = clamp(profileProgress / .58); const backFlight = backEase * backEase * (3 - 2 * backEase);
       const leftEase = clamp((profileProgress - .08) / .78); const leftFlight = leftEase * leftEase * (3 - 2 * leftEase);
@@ -87,19 +162,22 @@ export default function Home() {
       profile.style.setProperty('--profile-right-turn', `${-24 - (1 - rightFlight) * 128}deg`);
       profile.style.setProperty('--profile-right-roll', `${(1 - rightFlight) * 74}deg`);
       profile.style.setProperty('--profile-right-scale', String(.06 + rightFlight * .94));
-      const galleryTop = gallery.offsetTop;
-      const gp = clamp((window.scrollY - galleryTop) / Math.max(1, gallery.offsetHeight - window.innerHeight));
       gallery.style.setProperty('--gallery-progress', String(gp));
       chapterRefs.current.forEach((chapter, i) => {
         if (!chapter) return;
         const center = i / (chapters.length - 1);
         const distance = Math.abs(hp - center);
-        const opacity = clamp(1 - distance * 7.2) * (i === chapters.length - 1 ? 1 - profileEase : 1);
+        const opacity = clamp(1 - distance * (innerWidth <= 1000 ? 4.8 : 7.2)) * (i === chapters.length - 1 ? 1 - profileEase : 1);
         chapter.style.opacity = String(opacity);
         chapter.style.transform = `translateY(${(hp - center) * -90}px)`;
         chapter.style.pointerEvents = opacity > .5 ? 'auto' : 'none';
       });
 
+      const current = Math.round(gp * (works.length - 1));
+      if (previousProject !== current) {
+        previousProject = current;
+        setCurrentWork(current);
+      }
       cardRefs.current.forEach((card, i) => {
         if (!card) return;
         const rel = i - gp * (works.length - 1);
@@ -107,27 +185,33 @@ export default function Home() {
         card.style.transform = 'translate3d(-50%,-50%,0)';
         card.style.opacity = String(active);
         card.style.pointerEvents = active > .55 ? 'auto' : 'none';
+        card.inert = active <= .55;
         card.style.zIndex = String(20 - Math.round(Math.abs(rel) * 2));
       });
 
-      frame = requestAnimationFrame(render);
     };
     const onPointer = (event: PointerEvent) => {
-      document.documentElement.style.setProperty('--mx', `${event.clientX}px`);
-      document.documentElement.style.setProperty('--my', `${event.clientY}px`);
-      const profile = profileRef.current;
-      if (profile) {
-        const rect = profile.getBoundingClientRect();
-        profile.style.setProperty('--profile-x', `${event.clientX - rect.left}px`);
-        profile.style.setProperty('--profile-y', `${event.clientY - rect.top}px`);
-      }
+      const cursor = cursorRef.current;
+      if (!cursor || event.pointerType === 'touch') return;
+      cursor.style.transform = 'translate3d(' + event.clientX + 'px,' + event.clientY + 'px,0) translate(-50%,-50%)';
     };
     const onWheel = (event: WheelEvent) => {
       const hero = heroRef.current;
       const profile = profileRef.current;
       const gallery = galleryRef.current;
       const contact = contactRef.current;
-      if (!hero || !profile || !gallery || !contact || window.innerWidth <= 1000 || Math.abs(event.deltaY) < 2) return;
+      if (event.ctrlKey || event.defaultPrevented || document.documentElement.matches('.is-entering,.menu-open')) return;
+      if (!hero || !profile || !gallery || !contact || window.innerWidth <= 1000) return;
+      const sheet = profile.querySelector<HTMLElement>('.is-reading .profile-wall-inner');
+      if (sheet) {
+        // The pointer may still be over the original wall while it moves to the center.
+        if (!sheet.contains(event.target as Node) || sheet.scrollHeight <= sheet.clientHeight) {
+          event.preventDefault();
+          sheet.scrollTop += event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? sheet.clientHeight : 1);
+        }
+        return;
+      }
+      if (Math.abs(event.deltaY) < 2) return;
       const start = hero.offsetTop;
       const travel = Math.max(1, hero.offsetHeight - window.innerHeight);
       const currentY = window.scrollY;
@@ -207,6 +291,8 @@ export default function Home() {
       window.clearTimeout(snapTimer);
       window.clearTimeout(settleTimer);
       lenis.off('scroll', onScrollSettled);
+      layoutObserver.disconnect();
+      window.removeEventListener('hashchange', restoreWork);
       lenis.destroy();
       window.removeEventListener('pointermove', onPointer);
       window.removeEventListener('wheel', onWheel, { capture: true });
@@ -214,18 +300,25 @@ export default function Home() {
     };
   }, []);
 
+  // Mobile browsers restore the document scroll but can lose the nested rail position.
+  const rememberProject = (event: React.MouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="/projects/"]');
+    if (link) history.replaceState(history.state, '', '#work/' + link.pathname.slice('/projects/'.length));
+  };
+
   return (
     <main className="home-page">
       <EntryPrelude content={homeContent.entry} />
-      <div className="cursor" aria-hidden="true"><span /></div>
+      <div ref={cursorRef} className="cursor" aria-hidden="true"><span /></div>
       <header className="site-header">
         <a className="brand" href="#top" aria-label="LJH 首页"><SiteMark /></a>
         <p>{homeContent.header.practice}<br />{homeContent.header.locationYear}</p>
         <p className="local-time">{homeContent.header.discipline}</p>
-        <button className="menu-button" onClick={() => setMenuOpen(true)} aria-label="打开菜单"><i /><i /></button>
+        <button ref={menuButton} aria-expanded={menuOpen} aria-controls="site-menu" className="menu-button" onClick={() => setMenuOpen(true)} aria-label="打开菜单"><i /><i /></button>
       </header>
 
-      <aside className={`menu-panel ${menuOpen ? 'is-open' : ''}`} aria-hidden={!menuOpen}>
+      <aside role="dialog" aria-label="网站导航" aria-modal="true" ref={menuRef} id="site-menu" inert={!menuOpen} data-lenis-prevent className={`menu-panel ${menuOpen ? 'is-open' : ''}`} aria-hidden={!menuOpen}>
         <button onClick={() => setMenuOpen(false)} aria-label="关闭菜单">{menuContent.closeLabel}</button>
         <nav>{menuContent.items.map((item, i) => <a key={item.label} href={item.href} onClick={() => setMenuOpen(false)}><span>0{i + 1}</span>{item.label}</a>)}</nav>
         <p>{menuContent.footer}</p>
@@ -247,43 +340,28 @@ export default function Home() {
 
       <section className="profile-section" id="profile" ref={profileRef}>
         <div className="profile-head">{profileContent.header.map(item => <span key={item}>{item}</span>)}</div>
-        <div className="profile-room-content">
-          <aside className="profile-wall profile-wall-left">
-            <div className="profile-wall-inner">
-            <div className="room-info-section"><span>■ 教育背景&nbsp; Education</span><div className="room-education"><b>{profileContent.education.school}</b><b>{profileContent.education.major}</b><small>{profileContent.education.period}</small><p>{profileContent.education.score}</p><p>{profileContent.education.ranking}</p></div></div>
-            <div className="room-info-section"><span>■ 荣誉奖项&nbsp; Honors</span><ul className="room-simple-list">{profileContent.honors.map(item => <li key={`${item.year}-${item.title}`}><time>{item.year}</time><b>{item.title}</b></li>)}</ul></div>
-            <div className="room-info-section"><span>■ 软件技能&nbsp; Skills</span><div className="room-skills">{profileContent.skills.map(skill => <b key={skill}>{skill}</b>)}</div></div>
-            <div className="room-info-section"><span>■ 校园经历&nbsp; Campus Experiences</span><ul className="room-simple-list">{profileContent.campusExperiences.map(item => <li key={`${item.year}-${item.title}`}><time>{item.year}</time><b>{item.title}</b></li>)}</ul></div>
-            </div>
-          </aside>
-          <div className="profile-wall profile-wall-back">
-            <div className="profile-back-card">
-              <figure className="profile-portrait"><img src={profileContent.portrait} alt={`${profileContent.name}个人肖像`} /><figcaption>{profileContent.portraitCaption}</figcaption></figure>
-              <div className="profile-intro"><div className="profile-name"><p>{profileContent.name}</p><h2>{profileContent.nameEnglish}</h2></div><p className="profile-role">{profileContent.role}</p><p>{profileContent.introduction}</p><p className="profile-intro-en">{profileContent.introductionEnglish}</p></div>
-            </div>
-          </div>
-          <aside className="profile-wall profile-wall-right">
-            <div className="profile-wall-inner">
-            <div className="room-info-section"><span>■ 学术经历&nbsp; Academic Experience</span><ul className="room-award-list">{profileContent.academicAwards.map(item => <li key={`${item.title}-${item.award}`}><b>{item.title}</b><em>{item.award}</em></li>)}</ul></div>
-            <div className="room-info-section room-practice"><span>■ 科研与实践经历&nbsp; Research & Practice</span><ul>{profileContent.practice.map(item => <li key={item.title}><b>{item.title}</b><em>{item.role}</em><p>{item.description}</p></li>)}</ul></div>
-            </div>
-          </aside>
-        </div>
+        <ProfileBooks />
       </section>
       </div>
 
-      <section className="gallery-scroll" id="work" ref={galleryRef}>
+      <section className="gallery-scroll" id="work" ref={galleryRef} onClickCapture={rememberProject}>
         <MobileProjectSwiper projects={works} />
-        <div className="gallery-stage">
+        <div className="gallery-stage" style={{ '--gallery-light': lightFor(works[currentWork]) } as React.CSSProperties}>
+          <div className="gallery-light" aria-hidden="true" />
           <ProjectCarouselScene projects={works} />
           <div className="gallery-backdrop" aria-hidden="true"><div className="gallery-backdrop-track">{Array.from({ length: 12 }, (_, i) => <span key={i}>{homeContent.gallery.marquee}</span>)}</div></div>
           <div className="gallery-head"><span>{homeContent.gallery.heading}</span><span>{homeContent.gallery.interaction}</span><span>({String(works.length).padStart(2,'0')})</span></div>
           <div className="card-space">
             {works.map((work, i) => <article className="project-card" key={work.no} ref={el => { cardRefs.current[i] = el; }}>
-              <a className="project-card-link" href={`/projects/${work.slug}`} aria-label={`查看 ${work.fullTitle} 项目详情`} />
+              <a style={{ '--cover': `url("${work.image}")` } as React.CSSProperties} className="project-card-link" href={`/projects/${work.slug}`} aria-label={`查看 ${work.fullTitle} 项目详情`} />
               <div className="card-label"><span>{work.no}</span><div><h2>{work.title}</h2><p>{work.en}</p></div><small>{work.type}</small></div>
             </article>)}
           </div>
+          <button className="gallery-side is-prev" type="button" disabled={currentWork === 0}
+            aria-label="上一件作品" onClick={() => jumpTo.current(currentWork - 1)}><span>←</span></button>
+          <button className="gallery-side is-next" type="button" disabled={currentWork === works.length - 1}
+            aria-label="下一件作品" onClick={() => jumpTo.current(currentWork + 1)}><span>→</span></button>
+          <ProjectIndex projects={works} current={currentWork} select={index => jumpTo.current(index)} />
           <div className="gallery-progress"><i /><span>{homeContent.gallery.progress}</span></div>
         </div>
       </section>

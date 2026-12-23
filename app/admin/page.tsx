@@ -35,7 +35,7 @@ export default function AdminPage() {
       <Script
         src="https://unpkg.com/decap-cms@3.8.3/dist/decap-cms.js"
         strategy="afterInteractive"
-        onReady={() => document.getElementById('cms-loading')?.remove()}
+        onReady={() => { document.getElementById('cms-loading')?.remove(); }}
       />
     </>
   );

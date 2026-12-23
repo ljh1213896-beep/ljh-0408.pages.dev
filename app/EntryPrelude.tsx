@@ -14,14 +14,17 @@ export default function EntryPrelude({ content }:{ content:EntryContent }){
 
   useEffect(()=>{
     const canvas=canvasRef.current;
-    if(!canvas)return;
+    if (!canvas || finished) return;
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     const context=canvas.getContext('2d',{alpha:true});
-    if(!context)return;
-    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    history.scrollRestoration='manual';
-    window.scrollTo(0,0);
+    if (!context || location.hash || navigation?.type === 'back_forward' || scrollY > 0 ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const skip = requestAnimationFrame(() => setFinished(true));
+      return () => cancelAnimationFrame(skip);
+    }
     document.documentElement.classList.add('is-entering');
-    let width=innerWidth,height=innerHeight,dpr=1,frame=0,start=performance.now();
+    let width=innerWidth,height=innerHeight,dpr=1,frame=0;
+    const start=performance.now();
 
     const resize=()=>{
       width=innerWidth;height=innerHeight;dpr=Math.min(devicePixelRatio,width<760?1.25:1.75);
@@ -82,26 +85,24 @@ export default function EntryPrelude({ content }:{ content:EntryContent }){
     };
 
     const draw=(now:number)=>{
-      const duration=reduced?650:3450;
+      const duration=3450;
       const t=clamp((now-start)/duration);
       context.clearRect(0,0,width,height);
       context.fillStyle='#020203';context.fillRect(0,0,width,height);
-      if(!reduced){
-        const grid=smooth(clamp((t-.12)/.45));
-        const fade=1-smooth(clamp((t-.77)/.18));
-        drawGrid(grid,fade);
-        const glyph=smooth(clamp((t-.39)/.28));
-        const size=Math.min(width*.13,height*.22);
-        drawGlyph('L',width*.5-size*1.15,height*.48,-.62,glyph,0);
-        drawGlyph('J',width*.5,height*.48,.42,clamp(glyph-.06),1);
-        drawGlyph('H',width*.5+size*1.15,height*.48,-.35,clamp(glyph-.12),2);
-        const copy=smooth(clamp((t-.58)/.14))*(1-smooth(clamp((t-.79)/.1)));
-        context.textAlign='center';context.fillStyle=`rgba(239,235,238,${copy})`;
-        context.font=`500 ${Math.max(16,Math.min(28,width*.018))}px "Noto Sans SC",sans-serif`;
-        context.fillText(content.title,width*.5,height*.73);
-        context.font='8px monospace';context.fillStyle=`rgba(218,76,150,${copy*.92})`;
-        context.fillText(content.subtitle,width*.5,height*.78);
-      }
+      const grid=smooth(clamp((t-.12)/.45));
+      const fade=1-smooth(clamp((t-.77)/.18));
+      drawGrid(grid,fade);
+      const glyph=smooth(clamp((t-.39)/.28));
+      const size=Math.min(width*.13,height*.22);
+      drawGlyph('L',width*.5-size*1.15,height*.48,-.62,glyph,0);
+      drawGlyph('J',width*.5,height*.48,.42,clamp(glyph-.06),1);
+      drawGlyph('H',width*.5+size*1.15,height*.48,-.35,clamp(glyph-.12),2);
+      const copy=smooth(clamp((t-.58)/.14))*(1-smooth(clamp((t-.79)/.1)));
+      context.textAlign='center';context.fillStyle=`rgba(239,235,238,${copy})`;
+      context.font=`500 ${Math.max(16,Math.min(28,width*.018))}px "Noto Sans SC",sans-serif`;
+      context.fillText(content.title,width*.5,height*.73);
+      context.font='8px monospace';context.fillStyle=`rgba(218,76,150,${copy*.92})`;
+      context.fillText(content.subtitle,width*.5,height*.78);
       const reveal=smooth(clamp((t-.76)/.22));
       if(reveal>0){
         context.save();context.globalCompositeOperation='destination-out';
@@ -117,8 +118,8 @@ export default function EntryPrelude({ content }:{ content:EntryContent }){
 
     resize();addEventListener('resize',resize);frame=requestAnimationFrame(draw);
     return()=>{cancelAnimationFrame(frame);removeEventListener('resize',resize);document.documentElement.classList.remove('is-entering');};
-  },[content]);
+  },[content,finished]);
 
   if(finished)return null;
-  return <div className="entry-prelude" aria-label="LJH 入站动画"><canvas ref={canvasRef}/><span className="entry-corner entry-corner-a">{content.cornerLeft}</span><span className="entry-corner entry-corner-b">{content.cornerRight}</span></div>;
+  return <div className="entry-prelude" aria-label="LJH 入站动画"><button className="entry-skip" onClick={()=>setFinished(true)}>跳过 SKIP ↗</button><canvas ref={canvasRef}/><span className="entry-corner entry-corner-a">{content.cornerLeft}</span><span className="entry-corner entry-corner-b">{content.cornerRight}</span></div>;
 }

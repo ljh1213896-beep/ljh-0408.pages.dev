@@ -1,0 +1,81 @@
+.gallery-light {
+  position:absolute; inset:0; z-index:2; pointer-events:none;
+  background-color:var(--gallery-light); opacity:.23;
+  mask-image:radial-gradient(ellipse at center,black 16%,#0007 49%,transparent 75%);
+  transition:background-color .65s;
+}
+.gallery-stage .gallery-head span:first-child,.gallery-stage .card-label>span,
+.mobile-project-gallery .mobile-gallery-head span:first-child,.mobile-project-gallery .mobile-project-copy>span { color:var(--gallery-light) }
+.gallery-stage .gallery-progress i { background:var(--gallery-light); box-shadow:0 0 12px var(--gallery-light) }
+.project-index { display:flex; align-items:center; justify-content:center; gap:6px }
+.project-index button {
+  position:relative; display:grid; place-items:center; min-height:44px; width:46px; padding:0;
+  border:none; background:transparent; font:13px monospace; color:#b5b2b8; transition:color .22s;
+}
+.project-index button::before {
+  content:""; position:absolute; top:2px; inset-inline:4px; height:2px;
+  background:currentColor; transform:scaleX(.25); opacity:.48; transition:transform .32s,opacity .32s;
+}
+.project-index button:is(:hover,:focus-visible,[aria-current]) { color:var(--gallery-light) }
+.project-index button:is(:focus-visible,[aria-current])::before { transform:scaleX(1); opacity:1 }
+.gallery-stage .project-index { position:absolute; z-index:31; left:50%; bottom:1.5vh; transform:translateX(-50%) }
+.gallery-stage .project-card { width:min(65vw,100vh); }
+.gallery-stage .project-card .card-label { bottom:-6.5vh; }
+.gallery-stage .card-label h2 { font-size:clamp(19px,3.75vh,36px) }
+.gallery-side {
+  position:absolute; z-index:7; top:26%; bottom:26%; width:max(17.5vw,calc(50% - 50vh)); border:0;
+  color:white; background:transparent; display:flex; align-items:center; padding-inline:3vw;
+}
+.gallery-side:disabled { display:none }
+.gallery-side.is-prev { left:0 }
+.gallery-side.is-next { right:0; justify-content:flex-end }
+.gallery-side span {
+  width:48px; height:48px; display:grid; place-items:center; font-size:22px; border:1px solid #ffffff9c;
+  border-radius:50%; background:#0605089c; backdrop-filter:blur(10px); transition:color .2s,border-color .2s,transform .25s;
+}
+.gallery-side:is(:hover,:focus-visible) span { color:var(--gallery-light); border-color:currentColor; transform:scale(1.1) }
+@media(max-height:680px) {
+  .gallery-stage .gallery-head { top:94px }
+  .gallery-stage .gallery-head span:nth-child(2) { visibility:hidden }
+  .gallery-stage .project-index { bottom:0 }
+  .gallery-stage .project-card .card-label { bottom:-4vh }
+  .gallery-stage .gallery-progress { display:none }
+}
+@media(max-width:1000px) {
+  .mobile-project-gallery .mobile-project-rail { margin-block:18px 16px }
+  .mobile-project-gallery .mobile-project-slide,.mobile-project-gallery .mobile-contact-slide {
+    min-height:320px; height:clamp(320px,calc(100svh - 260px),690px);
+  }
+  .mobile-project-gallery .project-index { margin-inline:18px; gap:0 }
+  .mobile-project-gallery .project-index button { flex:1; max-width:62px; font-size:12px }
+  .mobile-project-gallery .mobile-gallery-foot { margin-top:4px }
+  .mobile-gallery-foot button { color:#ded8de; border:0; background:none; padding-block:12px }
+  .mobile-project-gallery .mobile-project-copy h2 { font-size:clamp(27px,9.4vw,56px); line-height:1.09; letter-spacing:-.045em; text-wrap:balance }
+  .mobile-project-gallery .mobile-project-copy p { font-size:10px; line-height:1.4; color:#ddd }
+  .mobile-project-gallery .mobile-project-copy>span { font-size:11px }
+  .mobile-project-gallery .mobile-project-shade { background:linear-gradient(0deg,#030305f5 0%,#060608ad 20%,transparent 52%) }
+  .portrait-cover { position:absolute; inset:0; display:grid; overflow:hidden; grid-template-rows:100%; gap:2px; background:#111 }
+  .mobile-project-slide .portrait-cover img { min-height:0; transform:none; filter:none }
+  .cover-salt-lake-habitat { grid-template-rows:54% 46%; background:#bcc4bc }
+  .cover-salt-lake-habitat img:first-child { object-position:57% center }
+  .cover-salt-lake-habitat img:last-child { object-position:42% center }
+  .cover-tidal-moon-library img { object-position:49% 50% }
+  .cover-myriad-formless { background:#c92d35; container-type:size }
+  .mobile-project-slide .cover-myriad-formless img {
+    position:absolute; width:min(216cqw,123cqh); max-width:none; height:auto; left:50%; top:39%;
+    transform:translate(-24.4%,-50%); clip-path:inset(12% 51% 15% 0);
+  }
+  .mobile-project-slide:has(.cover-myriad-formless) .mobile-project-copy>span { color:#ffb5b5 }
+  .cover-medieval-pirate { grid-template-rows:min(53vw,48%) auto; background:#bb8956 }
+  .cover-medieval-pirate img:first-child { object-position:50% 18% }
+  .cover-medieval-pirate img:last-child { object-position:38% center }
+  .cover-digital-nomad img { object-position:60% 50% }
+  .cover-autumn-market { grid-template-rows:63% 37%; background:#efb58e }
+  .cover-autumn-market img:first-child { object-position:51% 50% }
+  .cover-experiments { grid-template-rows:46% 54%; padding:14px; gap:14px; background:#121113 }
+  .cover-experiments img:first-child { object-position:72% center }
+  .cover-experiments img:last-child { object-position:48% center }
+}
+@media(prefers-reduced-motion:reduce) {
+  .gallery-light,.project-index button,.project-index button::before,.gallery-side span { transition:none }
+}

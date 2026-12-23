@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { createRenderer, observeScene, useSceneReady } from './sceneLifecycle';
 import type { Project } from './projectData';
 
 const clamp = (value:number,min=0,max=1)=>Math.min(max,Math.max(min,value));
@@ -9,14 +10,18 @@ const clamp = (value:number,min=0,max=1)=>Math.min(max,Math.max(min,value));
 export default function ProjectCarouselScene({ projects }:{ projects:Project[] }) {
   const hostRef=useRef<HTMLDivElement>(null);
 
-  useEffect(()=>{
+  const ready = useSceneReady(hostRef);
+
+  useEffect(() => {
+    if (!ready) return;
     const host=hostRef.current;
     if(!host)return;
     const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const scene=new THREE.Scene();
     const camera=new THREE.PerspectiveCamera(43,1,.1,80);
     camera.position.set(0,0,7.2);
-    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+    const renderer = createRenderer(host);
+    if (!renderer) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio,window.innerWidth<760?1.2:1.6));
     renderer.outputColorSpace=THREE.SRGBColorSpace;
     host.appendChild(renderer.domElement);
@@ -28,7 +33,17 @@ export default function ProjectCarouselScene({ projects }:{ projects:Project[] }
     const cards:{root:THREE.Group;base:THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>;cover:THREE.Mesh<THREE.PlaneGeometry,THREE.ShaderMaterial>}[]=[];
     const textures:THREE.Texture[]=[];
     const videoTextures:THREE.VideoTexture[]=[];
-    const videos:HTMLVideoElement[]=[];
+    const videos = new Map<number, HTMLVideoElement>();
+    let playing = -1;
+    const selectVideo = (index: number) => {
+      if (index === playing) return;
+      videos.get(playing)?.pause();
+      playing = index;
+      const video = videos.get(index);
+      if (!video) return;
+      if (!video.hasAttribute('src')) video.src = projects[index].video!;
+      video.play().catch(() => undefined);
+    };
     const raycaster=new THREE.Raycaster();
     const pointerPosition=new THREE.Vector2(9,9);
     const hoverOpacity=projects.map(()=>1);
@@ -97,25 +112,23 @@ export default function ProjectCarouselScene({ projects }:{ projects:Project[] }
       base.renderOrder=index*2;
       root.add(base);
 
-      if(project.video){
+      if(project.video && !reduce){
         const video=document.createElement('video');
-        video.src=project.video;
         video.muted=true;
         video.loop=true;
-        video.autoplay=true;
         video.playsInline=true;
-        video.preload='auto';
+        video.preload='none';
         const videoTexture=new THREE.VideoTexture(video);
         videoTexture.colorSpace=THREE.SRGBColorSpace;
         videoTexture.minFilter=THREE.LinearFilter;
         videoTexture.magFilter=THREE.LinearFilter;
         baseUniforms.uVideo.value=videoTexture;
-        baseUniforms.uHasVideo.value=1;
+        video.addEventListener('loadeddata',()=>{ baseUniforms.uHasVideo.value=1; });
+        video.addEventListener('error',()=>{ baseUniforms.uHasVideo.value=0; });
         video.addEventListener('loadedmetadata',()=>{
           baseUniforms.uVideoAspect.value=video.videoWidth/Math.max(1,video.videoHeight);
         });
-        video.play().catch(()=>undefined);
-        videos.push(video);
+        videos.set(index,video);
         videoTextures.push(videoTexture);
       }
 
@@ -159,24 +172,32 @@ export default function ProjectCarouselScene({ projects }:{ projects:Project[] }
       textures.push(texture);
     });
 
-    let mouseX=0,mouseY=0,smoothX=0,smoothY=0,smoothProgress=0,frame=0;
+    let mouseX=0,mouseY=0,smoothX=0,smoothY=0,smoothProgress=0;
+    const baseVideoReady = (index: number) => cards[index].base.material.uniforms.uHasVideo.value === 1;
+    let previousTime = 0;
     const pointer=(event:PointerEvent)=>{
       mouseX=event.clientX/Math.max(1,innerWidth)-.5;mouseY=event.clientY/Math.max(1,innerHeight)-.5;
-      const rect=host.getBoundingClientRect();
-      pointerPosition.set(((event.clientX-rect.left)/Math.max(1,rect.width))*2-1,-((event.clientY-rect.top)/Math.max(1,rect.height))*2+1);
+      pointerPosition.set(mouseX * 2, -mouseY * 2);
     };
     const resize=()=>{
       const width=host.clientWidth,height=host.clientHeight;
       renderer.setSize(width,height,false);
       camera.aspect=width/Math.max(1,height);
-      camera.position.z=camera.aspect<.8?16.4:7.2;
+      camera.position.z = Math.max(8.55, 12.7 / camera.aspect);
       camera.updateProjectionMatrix();
     };
+    const gallery = host.closest<HTMLElement>('#work');
     const animate=(time:number)=>{
-      const gallery=document.getElementById('work');
       const progress=gallery?clamp((scrollY-gallery.offsetTop)/Math.max(1,gallery.offsetHeight-innerHeight)):0;
       const target=progress*(projects.length-1);
-      smoothProgress+=(target-smoothProgress)*(reduce?1:.075);
+      const elapsed = time - previousTime;
+      smoothProgress += (target - smoothProgress) * (reduce || !previousTime || elapsed > 250 ? 1 : 1 - Math.exp(-elapsed / 85));
+      previousTime = time;
+      const active = Math.round(smoothProgress);
+      // A long index jump should not start every preview on its way through.
+      selectVideo(Math.abs(target - active) < .14 && Math.abs(target - smoothProgress) < .18 ? active : -1);
+      const depth = reduce ? 0 : Math.sin(Math.PI * (smoothProgress % 1));
+      stage.position.z = -depth * .72;
       smoothX+=(mouseX-smoothX)*.04;
       smoothY+=(mouseY-smoothY)*.04;
       cards.forEach(({root,base,cover},index)=>{
@@ -191,11 +212,11 @@ export default function ProjectCarouselScene({ projects }:{ projects:Project[] }
           (Math.cos(angle)-1)*radius*.9-abs*.08,
         );
         root.rotation.set(smoothY*(abs<.6?-.045:-.015),-angle*.78+smoothX*(abs<.6?.075:.02),side*Math.min(abs,1)*.032);
-        root.scale.setScalar(Math.max(.5,1-abs*.105));
+        root.scale.setScalar(Math.max(.5,1-abs*.14));
         root.visible=abs<2.75;
-        const opacity=clamp(1-(abs-1.2)*.85,.12,1);
-        base.material.uniforms.uTime.value=time*.001+index;
-        cover.material.uniforms.uTime.value=time*.001+index;
+        const opacity = clamp(1 - abs * .42 - depth * .08, .06, 1);
+        base.material.uniforms.uTime.value=reduce ? index : time*.001+index;
+        cover.material.uniforms.uTime.value=reduce ? index : time*.001+index;
         base.material.uniforms.uBend.value=.33+Math.max(0,1-abs)*.2;
         cover.material.uniforms.uBend.value=.27+Math.max(0,1-abs)*.16;
         base.material.uniforms.uOpacity.value=opacity;
@@ -206,28 +227,28 @@ export default function ProjectCarouselScene({ projects }:{ projects:Project[] }
       camera.position.y=-smoothY*.12;
       camera.lookAt(0,0,0);
       scene.updateMatrixWorld(true);
+      camera.updateMatrixWorld();
       raycaster.setFromCamera(pointerPosition,camera);
-      const galleryVisible=gallery&&scrollY>=gallery.offsetTop-innerHeight*.25&&scrollY<=gallery.offsetTop+gallery.offsetHeight;
-      const hit=galleryVisible?raycaster.intersectObjects(cards.map(card=>card.cover),false)[0]:undefined;
+      const galleryVisible = !reduce && gallery && scrollY >= gallery.offsetTop - 2 && scrollY <= gallery.offsetTop + gallery.offsetHeight - innerHeight + 2;
+      const hit=galleryVisible?raycaster.intersectObject(cards[active].cover,false)[0]:undefined;
       const nextHovered=hit?Number(hit.object.userData.projectIndex):-1;
       if(nextHovered!==hoveredIndex){hoveredIndex=nextHovered;hoverStarted=time;}
       cards.forEach(({cover},index)=>{
         const rel=index-smoothProgress;
-        const opacity=clamp(1-(Math.abs(rel)-1.2)*.85,.12,1);
-        const target=index===hoveredIndex?(time-hoverStarted>520?0:.2):1;
+        const opacity = clamp(1 - Math.abs(rel) * .42 - depth * .08, .06, 1);
+        const target=index===hoveredIndex && baseVideoReady(index)?(time-hoverStarted>520?0:.2):1;
         hoverOpacity[index]+=(target-hoverOpacity[index])*(reduce?1:.14);
         cover.material.uniforms.uOpacity.value=opacity*hoverOpacity[index];
       });
       renderer.render(scene,camera);
-      frame=requestAnimationFrame(animate);
     };
     resize();
     addEventListener('resize',resize);
     addEventListener('pointermove',pointer,{passive:true});
-    frame=requestAnimationFrame(animate);
+    const stop = observeScene(host, animate, () => selectVideo(-1));
     return()=>{
       disposed=true;
-      cancelAnimationFrame(frame);
+      stop();
       removeEventListener('resize',resize);
       removeEventListener('pointermove',pointer);
       textures.forEach(texture=>texture.dispose());
@@ -236,7 +257,7 @@ export default function ProjectCarouselScene({ projects }:{ projects:Project[] }
       cards.forEach(({base,cover})=>{base.material.dispose();cover.material.dispose();});
       baseGeometry.dispose();coverGeometry.dispose();renderer.dispose();renderer.domElement.remove();
     };
-  },[projects]);
+  }, [ready, projects]);
 
   return <div className="project-carousel-webgl" ref={hostRef} aria-hidden="true" />;
 }

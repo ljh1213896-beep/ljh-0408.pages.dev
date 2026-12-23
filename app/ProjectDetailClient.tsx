@@ -19,23 +19,58 @@ export default function ProjectDetailClient({ project, next }: { project: Projec
   const mainRef = useRef<HTMLElement>(null);
   const qixiangVideoRef = useRef<HTMLVideoElement>(null);
   const qixiangTitleRef = useRef<HTMLDivElement>(null);
+  const switcherRef = useRef<HTMLDetailsElement>(null);
+  const backHref = '/#work/' + project.slug;
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
+    const heroVideo = mainRef.current?.querySelector<HTMLVideoElement>('.project-detail-hero video');
+    const videoObserver = new IntersectionObserver(([entry]) => {
+      if (!heroVideo) return;
+      if (entry.isIntersecting && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        heroVideo.play().catch(() => undefined);
+      } else heroVideo.pause();
+    });
+    if (heroVideo) videoObserver.observe(heroVideo);
+    const switcher = switcherRef.current;
+    const dismiss = (event: Event) => {
+      if (switcher?.open && !switcher.contains(event.target as Node)) switcher.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && switcher?.open) {
+        switcher.open = false;
+        switcher.querySelector('summary')?.focus();
+      }
+    };
+    const reset = () => setLeaving(false);
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    window.addEventListener('pageshow', reset);
     const lenis = new Lenis({ lerp:.075, smoothWheel:true, wheelMultiplier:.9 });
+    let previous = -1;
     let frame = 0;
     const animate = (time: number) => {
       lenis.raf(time);
       const root = mainRef.current;
       if (root) {
         const progress = Math.min(1, window.scrollY / Math.max(1, window.innerHeight));
-        root.style.setProperty('--detail-scroll', String(progress));
+        if (previous !== progress) root.style.setProperty('--detail-scroll', String(progress));
+        previous = progress;
       }
       frame = requestAnimationFrame(animate);
     };
     frame = requestAnimationFrame(animate);
-    return () => { cancelAnimationFrame(frame); lenis.destroy(); };
-  }, []);
+    return () => {
+      videoObserver.disconnect();
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+      window.removeEventListener('pageshow', reset);
+      cancelAnimationFrame(frame);
+      lenis.destroy();
+    };
+  }, [project.slug]);
 
   useEffect(() => {
     if (project.slug !== 'myriad-formless') return;
@@ -52,7 +87,7 @@ export default function ProjectDetailClient({ project, next }: { project: Projec
     let redWeight = .5;
 
     const sample = (time:number) => {
-      if (time - lastSample > 120 && video.readyState >= 2 && video.videoWidth > 0) {
+      if (window.scrollY < window.innerHeight && !video.paused && time - lastSample > 120 && video.readyState >= 2 && video.videoWidth > 0) {
         lastSample = time;
         const videoRect = video.getBoundingClientRect();
         const titleRect = title.getBoundingClientRect();
@@ -93,6 +128,8 @@ export default function ProjectDetailClient({ project, next }: { project: Projec
   }, [project.slug]);
 
   const goNext = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0 ||
+        matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     event.preventDefault();
     if (leaving) return;
     setLeaving(true);
@@ -102,17 +139,17 @@ export default function ProjectDetailClient({ project, next }: { project: Projec
   return (
     <main ref={mainRef} className={`project-detail ${project.slug === 'salt-lake-habitat' ? 'is-salt-lake' : ''} ${project.slug === 'medieval-pirate' ? 'is-medieval' : ''} ${project.slug === 'digital-nomad' ? 'is-digital-nomad' : ''} ${project.slug === 'autumn-market' ? 'is-autumn-market' : ''} ${project.slug === 'tidal-moon-library' ? 'is-tidal-moon' : ''} ${project.slug === 'myriad-formless' ? 'is-qixiang' : ''} ${project.slug === 'experiments' ? 'is-other-works' : ''} ${leaving ? 'is-leaving' : ''}`}>
       <header className="project-header">
-        <a href="/#work" className="project-brand" aria-label="返回作品列表"><SiteMark /></a>
-        <details className="project-switcher">
+        <a href={backHref} className="project-brand" aria-label="返回作品列表"><SiteMark /></a>
+        <details ref={switcherRef} className="project-switcher">
           <summary aria-label="切换作品"><span>{project.no} / 07</span><b>{project.title}</b><i>＋</i></summary>
-          <nav aria-label="作品快速切换">
+          <nav data-lenis-prevent aria-label="作品快速切换">
             {projects.map(item => <a href={`/projects/${item.slug}`} className={item.slug === project.slug ? 'is-current' : ''} aria-current={item.slug === project.slug ? 'page' : undefined} key={item.slug}>
               <span>{item.no}</span><span><b>{item.title}</b><small>{item.fullTitle}</small></span><i>↗</i>
             </a>)}
           </nav>
         </details>
         <span>{project.type}</span>
-        <a href="/#work" className="project-close" aria-label="返回作品列表">BACK ×</a>
+        <a href={backHref} className="project-close" aria-label="返回作品列表">BACK ×</a>
       </header>
 
       {project.slug !== 'salt-lake-habitat' && project.slug !== 'digital-nomad' && <section className="project-detail-hero">
@@ -128,9 +165,9 @@ export default function ProjectDetailClient({ project, next }: { project: Projec
                 : project.slug === 'tidal-moon-library'
                   ? <div className="tidal-hero-media"><img src={detail.hero.image} alt={detail.hero.alt} /></div>
                   : project.slug === 'myriad-formless'
-                    ? <div className="qixiang-hero-media"><video ref={qixiangVideoRef} src={detail.hero.video} poster={detail.hero.poster} autoPlay muted loop playsInline /></div>
+                    ? <div className="qixiang-hero-media"><video ref={qixiangVideoRef} src={detail.hero.video} poster={detail.hero.poster} preload="none" muted loop playsInline /></div>
                     : project.slug === 'experiments'
-                      ? <div className="other-works-hero-media"><video src={detail.hero.video} poster={detail.hero.poster} autoPlay muted loop playsInline /></div>
+                      ? <div className="other-works-hero-media"><video src={detail.hero.video} poster={detail.hero.poster} preload="none" muted loop playsInline /></div>
                   : <CurvedMedia image={project.image} />}
         <div ref={project.slug === 'myriad-formless' ? qixiangTitleRef : undefined} className="project-hero-title">
           <p>{project.no} / {project.year}</p>
